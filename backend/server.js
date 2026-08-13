@@ -1,8 +1,4 @@
-const path = require('path');
-const result = require('dotenv').config({ path: path.join(__dirname, '.env') });
-if (result.error) {
-  console.error('⚠️ Failed to load .env file:', result.error.message);
-}
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');

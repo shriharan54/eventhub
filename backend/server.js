@@ -13,10 +13,21 @@ const app = express();
 
 connectDB();
 
-// Explicit CORS setup — allow the frontend dev server to call this API.
+// CORS setup
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://eventhub-steel-xi.vercel.app",
+];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: function (origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     credentials: true,
   })
 );
@@ -34,5 +45,7 @@ startEventSyncScheduler();
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`✅ Server running on http://localhost:${PORT}`);
-  console.log(`   Allowing requests from: ${process.env.CLIENT_URL || 'http://localhost:5173'}`);
+  console.log(
+    `   Allowing requests from: http://localhost:5173 and https://eventhub-steel-xi.vercel.app`
+  );
 });

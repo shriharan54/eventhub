@@ -3,7 +3,7 @@ import api from '../api/axios';
 import EventCard from '../components/EventCard';
 import { AuthContext } from '../context/AuthContext';
 
-const CATEGORIES = ['All', 'Hackathon', 'Competition', 'Workshop', 'Internship'];
+const CATEGORIES = ['All', 'Hackathon', 'Competition', 'Webinar', 'Workshop', 'Conference', 'Contest', 'Course', 'Internship', 'Other'];
 const SOURCES = ['All', 'devfolio', 'unstop', 'manual'];
 
 const Home = () => {

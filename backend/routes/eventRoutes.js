@@ -78,6 +78,18 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+const { checkAndSendReminders } = require('../services/reminderScheduler');
+
+router.get('/reminders/run', async (req, res) => {
+  try {
+    console.log('Manual reminder check triggered via API endpoint');
+    await checkAndSendReminders();
+    res.json({ message: 'Reminder check completed successfully' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.post('/sync', protect, async (req, res) => {
   try {
     const stats = await syncEvents();

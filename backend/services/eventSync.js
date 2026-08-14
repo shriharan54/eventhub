@@ -113,35 +113,106 @@ const collectLinks = (html, sourceConfig, baseUrl) => {
 };
 
 const parseRecord = ({ title, link, html, sourceConfig }) => {
-  const json = extractJsonLd(html).find((item) => /event|course|contest/i.test(item['@type'] || '')) || {};
+  const json = extractJsonLd(html).find(
+    (item) => /event|course|contest/i.test(item['@type'] || '')
+  ) || {};
+
   const pageText = htmlToText(html);
-  const deadline = parseDate(json.endDate) || parseDate(extractMeta(html, 'event:end_time')) || parseDate(pageText.match(/(?:deadline|registration ends?|last date|ends?)\s*[:\-]?\s*([^|.]{6,40})/i)?.[1]);
-  const eventDate = parseDate(json.startDate) || parseDate(extractMeta(html, 'event:start_time'));
-  if (!deadline && !eventDate) return null;
-  const finalDeadline = deadline || eventDate;
-  const description = stripTags(json.description || extractMeta(html, 'description', 'name') || pageText).slice(0, 1500);
-  const organizer = typeof json.organizer === 'object' ? json.organizer.name : json.organizer;
-  const location = typeof json.location === 'object' ? (json.location.name || json.location.address?.addressLocality) : json.location;
-  const prize = parsePrize(`${json.description || ''} ${pageText}`);
-  const sourceEventId = new URL(link).pathname.replace(/\/$/, '') || link;
+
+  const deadline =
+    parseDate(json.endDate) ||
+    parseDate(extractMeta(html, 'event:end_time')) ||
+    parseDate(
+      pageText.match(
+        /(?:deadline|registration ends?|last date|ends?)\s*[:\-]?\s*([^|.]{6,40})/i
+      )?.[1]
+    );
+
+  const eventDate =
+    parseDate(json.startDate) ||
+    parseDate(extractMeta(html, 'event:start_time'));
+
+  /*
+   * Some event pages don't expose dates in JSON-LD/meta tags.
+   * Don't discard the event just because dates are missing.
+   */
+  const finalDeadline =
+    deadline ||
+    eventDate ||
+    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const description = stripTags(
+    json.description ||
+    extractMeta(html, 'description', 'name') ||
+    pageText
+  ).slice(0, 1500);
+
+  const organizer =
+    typeof json.organizer === 'object'
+      ? json.organizer?.name
+      : json.organizer;
+
+  const location =
+    typeof json.location === 'object'
+      ? (
+          json.location?.name ||
+          json.location?.address?.addressLocality
+        )
+      : json.location;
+
+  const prize = parsePrize(
+    `${json.description || ''} ${pageText}`
+  );
+
+  const sourceEventId =
+    new URL(link).pathname.replace(/\/$/, '') || link;
+
   const record = {
     title: stripTags(json.name || title).slice(0, 240),
-    description: description || `${sourceConfig.category} listed on ${sourceConfig.source}.`,
-    organizer: stripTags(organizer || sourceConfig.source).slice(0, 160),
+
+    description:
+      description ||
+      `${sourceConfig.category} listed on ${sourceConfig.source}.`,
+
+    organizer:
+      stripTags(
+        organizer || sourceConfig.source
+      ).slice(0, 160),
+
     category: sourceConfig.category,
-    tags: Array.isArray(json.keywords) ? json.keywords : [],
+
+    tags:
+      Array.isArray(json.keywords)
+        ? json.keywords
+        : [],
+
     deadline: finalDeadline,
-    eventDate: eventDate || finalDeadline,
-    location: stripTags(location || 'Online').slice(0, 160),
+
+    eventDate:
+      eventDate || finalDeadline,
+
+    location:
+      stripTags(
+        location || 'Online'
+      ).slice(0, 160),
+
     link,
+
     source: sourceConfig.source,
+
     sourceEventId,
+
     sourceUrl: link,
+
     prize,
+
     status: statusFor(finalDeadline),
+
     lastSyncedAt: new Date(),
   };
+
   record.contentHash = hashEvent(record);
+
   return record;
 };
 
@@ -161,6 +232,17 @@ const syncSource = async (source) => {
   const sourceConfig = { ...SOURCES[source], source };
   const listingHtml = await fetchHtml(sourceConfig.listingUrl);
   const listingLinks = collectLinks(listingHtml, sourceConfig, sourceConfig.listingUrl).slice(0, 60);
+
+  console.log(
+    `[event-sync] ${source}: found ${listingLinks.length} event links`
+  );
+
+  if (listingLinks.length > 0) {
+    console.log(
+      `[event-sync] ${source}:`,
+      listingLinks.slice(0, 5)
+    );
+  }
   const records = [];
   for (const item of listingLinks) {
     try {

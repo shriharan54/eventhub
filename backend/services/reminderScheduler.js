@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const nodemailer = require('nodemailer');
 const Bookmark = require('../models/Bookmark');
+const { sendWhatsAppReminder } = require('./whatsappService');
 
 const transporter = nodemailer.createTransport({
   service: 'gmail',
@@ -33,18 +34,64 @@ const checkAndSendReminders = async () => {
     if (!bm.event.deadline) continue;
     const hoursLeft = (new Date(bm.event.deadline) - now) / (1000 * 60 * 60);
 
-    if (hoursLeft <= 168 && hoursLeft > 24 && !bm.reminders.oneWeekSent) {
-      await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-      bm.reminders.oneWeekSent = true;
-      await bm.save();
-    } else if (hoursLeft <= 24 && hoursLeft > 3 && !bm.reminders.oneDaySent) {
-      await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-      bm.reminders.oneDaySent = true;
-      await bm.save();
-    } else if (hoursLeft <= 3 && hoursLeft > 0 && !bm.reminders.threeHoursSent) {
-      await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-      bm.reminders.threeHoursSent = true;
-      await bm.save();
+    // --- 1. Email Reminders (Existing System) ---
+    try {
+      if (hoursLeft <= 168 && hoursLeft > 24 && !bm.reminders.oneWeekSent) {
+        await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
+        bm.reminders.oneWeekSent = true;
+        await bm.save();
+      } else if (hoursLeft <= 24 && hoursLeft > 3 && !bm.reminders.oneDaySent) {
+        await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
+        bm.reminders.oneDaySent = true;
+        await bm.save();
+      } else if (hoursLeft <= 3 && hoursLeft > 0 && !bm.reminders.threeHoursSent) {
+        await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
+        bm.reminders.threeHoursSent = true;
+        await bm.save();
+      }
+    } catch (emailErr) {
+      console.error(`Email reminder failed for user ${bm.user.email}:`, emailErr.message);
+    }
+
+    // --- 2. WhatsApp Reminders (New Opt-In System) ---
+    if (bm.user.whatsappReminders && bm.user.whatsappNumber) {
+      try {
+        const eventLink = bm.event.link || `${process.env.CLIENT_URL || 'http://localhost:5173'}/events/${bm.event._id}`;
+        
+        if (hoursLeft <= 168 && hoursLeft > 24 && (!bm.whatsappReminders || !bm.whatsappReminders.oneWeekSent)) {
+          const res = await sendWhatsAppReminder(bm.user.whatsappNumber, bm.event.title, bm.event.deadline, eventLink);
+          if (res.success) {
+            console.log(`WhatsApp reminder sent successfully to user ${bm.user.whatsappNumber}`);
+            bm.whatsappReminders = bm.whatsappReminders || {};
+            bm.whatsappReminders.oneWeekSent = true;
+            await bm.save();
+          } else {
+            console.error(`WhatsApp reminder failed for user ${bm.user.email}: ${res.error}`);
+          }
+        } else if (hoursLeft <= 24 && hoursLeft > 3 && (!bm.whatsappReminders || !bm.whatsappReminders.oneDaySent)) {
+          const res = await sendWhatsAppReminder(bm.user.whatsappNumber, bm.event.title, bm.event.deadline, eventLink);
+          if (res.success) {
+            console.log(`WhatsApp reminder sent successfully to user ${bm.user.whatsappNumber}`);
+            bm.whatsappReminders = bm.whatsappReminders || {};
+            bm.whatsappReminders.oneDaySent = true;
+            await bm.save();
+          } else {
+            console.error(`WhatsApp reminder failed for user ${bm.user.email}: ${res.error}`);
+          }
+        } else if (hoursLeft <= 3 && hoursLeft > 0 && (!bm.whatsappReminders || !bm.whatsappReminders.threeHoursSent)) {
+          const res = await sendWhatsAppReminder(bm.user.whatsappNumber, bm.event.title, bm.event.deadline, eventLink);
+          if (res.success) {
+            console.log(`WhatsApp reminder sent successfully to user ${bm.user.whatsappNumber}`);
+            bm.whatsappReminders = bm.whatsappReminders || {};
+            bm.whatsappReminders.threeHoursSent = true;
+            await bm.save();
+          } else {
+            console.error(`WhatsApp reminder failed for user ${bm.user.email}: ${res.error}`);
+          }
+        }
+      } catch (waErr) {
+        console.error(`WhatsApp reminder failed for user ${bm.user.email}:`, waErr.message);
+      }
     }
   }
 };

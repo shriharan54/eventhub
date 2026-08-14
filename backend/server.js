@@ -13,6 +13,7 @@ const { startEventSyncScheduler } = require('./services/eventSync');
 const authRoutes = require('./routes/authRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const bookmarkRoutes = require('./routes/bookmarkRoutes');
+const whatsappRoutes = require('./routes/whatsappRoutes');
 
 
 const app = express();
@@ -45,6 +46,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/bookmarks', bookmarkRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 
 app.get('/', (req, res) => {

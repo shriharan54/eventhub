@@ -9,6 +9,11 @@ const bookmarkSchema = new mongoose.Schema(
       oneDaySent: { type: Boolean, default: false },
       threeHoursSent: { type: Boolean, default: false },
     },
+    whatsappReminders: {
+      oneWeekSent: { type: Boolean, default: false },
+      oneDaySent: { type: Boolean, default: false },
+      threeHoursSent: { type: Boolean, default: false },
+    },
   },
   { timestamps: true }
 );

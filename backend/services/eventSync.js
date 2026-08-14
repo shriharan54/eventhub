@@ -5,13 +5,47 @@ const SOURCES = {
   devfolio: {
     listingUrl: process.env.DEVFOLIO_EVENTS_URL || 'https://devfolio.co/hackathons',
     hostPattern: /(^|\.)devfolio\.co$/i,
-    category: 'Hackathon',
+    category: 'Other',
   },
   unstop: {
     listingUrl: process.env.UNSTOP_EVENTS_URL || 'https://unstop.com/hackathons',
     hostPattern: /(^|\.)unstop\.com$/i,
-    category: 'Hackathon',
+    category: 'Other',
   },
+};
+
+const detectCategory = ({ title = '', description = '', tags = [], link = '', source = '' }) => {
+  const fullText = `${title} ${description} ${tags.join(' ')} ${link}`.toLowerCase();
+
+  if (/hack/i.test(fullText) && !/hackerrank/i.test(fullText)) {
+    return 'Hackathon';
+  }
+  if (/webinar|online seminar|virtual seminar|live talk|ask me anything|ama/i.test(fullText)) {
+    return 'Webinar';
+  }
+  if (/workshop|bootcamp|hands-on class|masterclass/i.test(fullText)) {
+    return 'Workshop';
+  }
+  if (/conference|summit|symposium|conclave|meetup/i.test(fullText)) {
+    return 'Conference';
+  }
+  if (/internship|co-op|apprentice/i.test(fullText)) {
+    return 'Internship';
+  }
+  if (/contest|olympiad|quiz|hackerrank|codeforces|codewars/i.test(fullText)) {
+    return 'Contest';
+  }
+  if (/course|tutorial|class|training|curriculum/i.test(fullText)) {
+    return 'Course';
+  }
+  if (/competition|challenge|tournament|championship|code|coding/i.test(fullText)) {
+    return 'Competition';
+  }
+  if (source === 'devfolio') {
+    return 'Hackathon';
+  }
+
+  return 'Other';
 };
 
 const htmlToText = (html) => html
@@ -177,7 +211,11 @@ const collectLinks = (html, sourceConfig, baseUrl) => {
     const url = new URL(link);
     if (!sourceConfig.hostPattern.test(url.hostname)) continue;
     if (sourceConfig.source === 'devfolio' && !url.hostname.endsWith('.devfolio.co')) continue;
-    if (sourceConfig.source === 'unstop' && !url.pathname.includes('hackathon') && !url.pathname.includes('competition')) continue;
+    if (sourceConfig.source === 'unstop') {
+      const allowedPaths = /hackathon|competition|workshop|conference|webinar|contest|course|internship|event|job/i;
+      const excludedPaths = /about|contact|login|signup|privacy|terms|faq|dashboard|profile|settings/i;
+      if (!allowedPaths.test(url.pathname) || excludedPaths.test(url.pathname)) continue;
+    }
     const title = stripTags(match[2]);
     if (!title || title.length < 4 || /home|blog|login|sign up|apply now/i.test(title)) continue;
     links.push({ title, link });
@@ -232,19 +270,27 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
   const sourceEventId =
     new URL(link).pathname.replace(/\/$/, '') || link;
 
+  const category = detectCategory({
+    title: json.name || title,
+    description,
+    tags: Array.isArray(json.keywords) ? json.keywords : [],
+    link,
+    source: sourceConfig.source,
+  });
+
   const record = {
     title: stripTags(json.name || title).slice(0, 240),
 
     description:
       description ||
-      `${sourceConfig.category} listed on ${sourceConfig.source}.`,
+      `${category} listed on ${sourceConfig.source}.`,
 
     organizer:
       stripTags(
         organizer || sourceConfig.source
       ).slice(0, 160),
 
-    category: sourceConfig.category,
+    category,
 
     tags:
       Array.isArray(json.keywords)

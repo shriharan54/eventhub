@@ -50,6 +50,10 @@ const checkAndSendReminders = async () => {
 };
 
 const startReminderScheduler = () => {
+  // Run an initial check immediately on server startup
+  console.log('Running initial deadline reminder check on startup...');
+  checkAndSendReminders();
+
   cron.schedule('0 * * * *', () => {
     console.log('Running deadline reminder check...');
     checkAndSendReminders();

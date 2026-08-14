@@ -69,18 +69,4 @@ router.put('/interests', protect, async (req, res) => {
   res.json(user);
 });
 
-router.put('/profile', protect, async (req, res) => {
-  try {
-    const { interests, whatsappNumber, whatsappReminders } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.userId,
-      { interests, whatsappNumber, whatsappReminders },
-      { new: true, runValidators: true }
-    ).select('-password');
-    res.json(user);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
 module.exports = router;

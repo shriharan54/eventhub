@@ -230,14 +230,6 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
   const endDate = dates.endDate;
   const deadline = dates.deadline;
 
-  // Temporarily log date debug information
-  console.log(`\n[event-sync] DATE DEBUG`);
-  console.log(sourceConfig.source);
-  console.log(stripTags(title).slice(0, 80));
-  console.log(`start: ${startDate ? startDate.toISOString().split('T')[0] : 'null'}`);
-  console.log(`end: ${endDate ? endDate.toISOString().split('T')[0] : 'null'}`);
-  console.log(`deadline: ${deadline ? deadline.toISOString().split('T')[0] : 'null'}`);
-
   const json = extractAllJsonObjects(html).find(
     (item) => /event|course|contest/i.test(item['@type'] || '')
   ) || {};
@@ -277,6 +269,15 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
     link,
     source: sourceConfig.source,
   });
+
+  // Temporarily log date and category debug information
+  console.log(`\n[event-sync] DATE & CATEGORY DEBUG`);
+  console.log(sourceConfig.source);
+  console.log(stripTags(title).slice(0, 80));
+  console.log(`category: ${category}`);
+  console.log(`start: ${startDate ? startDate.toISOString().split('T')[0] : 'null'}`);
+  console.log(`end: ${endDate ? endDate.toISOString().split('T')[0] : 'null'}`);
+  console.log(`deadline: ${deadline ? deadline.toISOString().split('T')[0] : 'null'}`);
 
   const record = {
     title: stripTags(json.name || title).slice(0, 240),

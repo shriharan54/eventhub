@@ -48,17 +48,88 @@ const extractMeta = (html, key, attribute = 'property') => {
   return decode(html.match(pattern)?.[1] || html.match(reversePattern)?.[1] || '').trim();
 };
 
-const extractJsonLd = (html) => {
+const extractAllJsonObjects = (html) => {
   const values = [];
-  for (const match of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  const pattern = /<script[^>]+(?:type=["']application\/(?:ld\+)?json["']|id=["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script>/gi;
+  for (const match of html.matchAll(pattern)) {
     try {
       const parsed = JSON.parse(match[1].trim());
       values.push(...(Array.isArray(parsed) ? parsed : [parsed]));
     } catch {
-      // Some sites emit malformed JSON-LD; page metadata remains usable.
+      // ignore
     }
   }
   return values;
+};
+
+const findDatesInObject = (obj, result = { startDate: null, endDate: null, deadline: null }) => {
+  if (!obj || typeof obj !== 'object') return result;
+
+  for (const key of Object.keys(obj)) {
+    const val = obj[key];
+    if (val && typeof val === 'string') {
+      const isDateString = /^\d{4}-\d{2}-\d{2}/.test(val) || !Number.isNaN(Date.parse(val));
+      if (isDateString) {
+        if (!result.startDate && /^(starts_at|startsAt|startDate|start_time|startTime)$/i.test(key)) {
+          result.startDate = parseDate(val);
+        } else if (!result.endDate && /^(ends_at|endsAt|endDate|end_time|endTime)$/i.test(key)) {
+          result.endDate = parseDate(val);
+        } else if (!result.deadline && /^(reg_ends_at|regEndsAt|registrationDeadline|deadline)$/i.test(key)) {
+          result.deadline = parseDate(val);
+        }
+      }
+    } else if (val && typeof val === 'object') {
+      findDatesInObject(val, result);
+    }
+  }
+  return result;
+};
+
+const extractMetaDate = (html, keys) => {
+  for (const key of keys) {
+    const value = extractMeta(html, key) || extractMeta(html, key, 'name');
+    if (value) {
+      const parsed = parseDate(value);
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+};
+
+const extractOriginalDates = (html) => {
+  const result = { startDate: null, endDate: null, deadline: null };
+
+  const jsonObjects = extractAllJsonObjects(html);
+  for (const json of jsonObjects) {
+    findDatesInObject(json, result);
+  }
+
+  if (!result.startDate) {
+    result.startDate = extractMetaDate(html, ['event:start_time', 'og:start_time', 'start_time', 'startTime', 'startDate']);
+  }
+  if (!result.endDate) {
+    result.endDate = extractMetaDate(html, ['event:end_time', 'og:end_time', 'end_time', 'endTime', 'endDate']);
+  }
+  if (!result.deadline) {
+    result.deadline = extractMetaDate(html, ['event:deadline', 'og:deadline', 'deadline', 'reg_ends_at', 'regEndsAt', 'registration_deadline']);
+  }
+
+  const pageText = htmlToText(html);
+
+  if (!result.startDate) {
+    const match = pageText.match(/(?:starts|start date|starts on)\s*[:\-]?\s*([^|.\n]{6,40})/i);
+    if (match) result.startDate = parseDate(match[1].trim());
+  }
+  if (!result.endDate) {
+    const match = pageText.match(/(?:ends|end date|ends on)\s*[:\-]?\s*([^|.\n]{6,40})/i);
+    if (match) result.endDate = parseDate(match[1].trim());
+  }
+  if (!result.deadline) {
+    const match = pageText.match(/(?:deadline|registration ends?|last date|ends?)\s*[:\-]?\s*([^|.\n]{6,40})/i);
+    if (match) result.deadline = parseDate(match[1].trim());
+  }
+
+  return result;
 };
 
 const parseDate = (value) => {
@@ -91,6 +162,8 @@ const hashEvent = (event) => crypto.createHash('sha256').update(JSON.stringify({
   description: event.description,
   deadline: event.deadline,
   eventDate: event.eventDate,
+  startDate: event.startDate,
+  endDate: event.endDate,
   location: event.location,
   link: event.link,
   prize: event.prize,
@@ -113,33 +186,25 @@ const collectLinks = (html, sourceConfig, baseUrl) => {
 };
 
 const parseRecord = ({ title, link, html, sourceConfig }) => {
-  const json = extractJsonLd(html).find(
+  const dates = extractOriginalDates(html);
+
+  const startDate = dates.startDate;
+  const endDate = dates.endDate;
+  const deadline = dates.deadline;
+
+  // Temporarily log date debug information
+  console.log(`\n[event-sync] DATE DEBUG`);
+  console.log(sourceConfig.source);
+  console.log(stripTags(title).slice(0, 80));
+  console.log(`start: ${startDate ? startDate.toISOString().split('T')[0] : 'null'}`);
+  console.log(`end: ${endDate ? endDate.toISOString().split('T')[0] : 'null'}`);
+  console.log(`deadline: ${deadline ? deadline.toISOString().split('T')[0] : 'null'}`);
+
+  const json = extractAllJsonObjects(html).find(
     (item) => /event|course|contest/i.test(item['@type'] || '')
   ) || {};
 
   const pageText = htmlToText(html);
-
-  const deadline =
-    parseDate(json.endDate) ||
-    parseDate(extractMeta(html, 'event:end_time')) ||
-    parseDate(
-      pageText.match(
-        /(?:deadline|registration ends?|last date|ends?)\s*[:\-]?\s*([^|.]{6,40})/i
-      )?.[1]
-    );
-
-  const eventDate =
-    parseDate(json.startDate) ||
-    parseDate(extractMeta(html, 'event:start_time'));
-
-  /*
-   * Some event pages don't expose dates in JSON-LD/meta tags.
-   * Don't discard the event just because dates are missing.
-   */
-  const finalDeadline =
-    deadline ||
-    eventDate ||
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   const description = stripTags(
     json.description ||
@@ -186,10 +251,13 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
         ? json.keywords
         : [],
 
-    deadline: finalDeadline,
+    deadline,
 
-    eventDate:
-      eventDate || finalDeadline,
+    eventDate: startDate || deadline || null,
+
+    startDate,
+
+    endDate,
 
     location:
       stripTags(
@@ -206,7 +274,7 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
 
     prize,
 
-    status: statusFor(finalDeadline),
+    status: statusFor(deadline || endDate || startDate),
 
     lastSyncedAt: new Date(),
   };

@@ -50,8 +50,18 @@ const EventDetails = () => {
         <p>{event.description}</p>
 
         <div className="detail-grid">
-          <div className="detail-item"><span>Registration deadline</span><strong>{new Date(event.deadline).toLocaleString()}</strong></div>
-          {event.eventDate && <div className="detail-item"><span>Event date</span><strong>{new Date(event.eventDate).toLocaleString()}</strong></div>}
+          {event.deadline && (
+            <div className="detail-item">
+              <span>Registration deadline</span>
+              <strong>{new Date(event.deadline).toLocaleString()}</strong>
+            </div>
+          )}
+          {event.eventDate && (
+            <div className="detail-item">
+              <span>Event date</span>
+              <strong>{new Date(event.eventDate).toLocaleString()}</strong>
+            </div>
+          )}
           <div className="detail-item prize-detail"><span>Total prize</span><strong>{prizeAmount || 'Not specified'}</strong></div>
         </div>
 

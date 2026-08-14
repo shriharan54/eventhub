@@ -30,6 +30,7 @@ const checkAndSendReminders = async () => {
 
   for (const bm of bookmarks) {
     if (!bm.event || !bm.user) continue;
+    if (!bm.event.deadline) continue;
     const hoursLeft = (new Date(bm.event.deadline) - now) / (1000 * 60 * 60);
 
     if (hoursLeft <= 168 && hoursLeft > 24 && !bm.reminders.oneWeekSent) {

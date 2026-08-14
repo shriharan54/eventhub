@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 const daysLeft = (deadline) => {
+  if (!deadline) return null;
   const diff = new Date(deadline) - new Date();
   return Math.ceil(diff / (1000 * 60 * 60 * 24));
 };
@@ -21,9 +22,11 @@ const EventCard = ({ event, isBookmarked, onToggleBookmark }) => {
           <span className="badge">{event.category}</span>
           {imported && <span className="source-badge">{event.source}</span>}
         </div>
-        <span className={`deadline-tag ${left <= 3 ? 'urgent' : ''}`}>
-          {left > 0 ? `${left} day(s) left` : 'Closed'}
-        </span>
+        {left !== null && (
+          <span className={`deadline-tag ${left <= 3 ? 'urgent' : ''}`}>
+            {left > 0 ? `${left} day(s) left` : 'Closed'}
+          </span>
+        )}
       </div>
       <h3>{event.title}</h3>
       <p className="event-org">{event.organizer} • {event.location}</p>

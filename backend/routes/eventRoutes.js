@@ -46,11 +46,21 @@ router.get('/recommended', protect, async (req, res) => {
     if (interests.length > 0) {
       events = await Event.find({
         tags: { $in: interests },
-        deadline: { $gte: new Date() },
+        $or: [
+          { deadline: { $gte: new Date() } },
+          { deadline: null, eventDate: { $gte: new Date() } },
+          { deadline: { $exists: false }, eventDate: { $gte: new Date() } },
+        ],
       }).sort({ deadline: 1 }).limit(12);
     }
     if (events.length === 0) {
-      events = await Event.find({ deadline: { $gte: new Date() } }).sort({ deadline: 1 }).limit(12);
+      events = await Event.find({
+        $or: [
+          { deadline: { $gte: new Date() } },
+          { deadline: null, eventDate: { $gte: new Date() } },
+          { deadline: { $exists: false }, eventDate: { $gte: new Date() } },
+        ],
+      }).sort({ deadline: 1 }).limit(12);
     }
     res.json(events);
   } catch (err) {

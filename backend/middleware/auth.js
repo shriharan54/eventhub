@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
 const protect = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -15,4 +16,19 @@ const protect = (req, res, next) => {
   }
 };
 
-module.exports = protect;
+const requireAdminOrOrganizer = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user || (user.role !== 'admin' && user.role !== 'organizer')) {
+      return res.status(403).json({ message: 'Access denied: Organizer or Admin privileges required.' });
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = {
+  protect,
+  requireAdminOrOrganizer,
+};

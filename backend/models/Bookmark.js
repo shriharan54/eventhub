@@ -8,6 +8,9 @@ const bookmarkSchema = new mongoose.Schema(
       oneWeekSent: { type: Boolean, default: false },
       oneDaySent: { type: Boolean, default: false },
       threeHoursSent: { type: Boolean, default: false },
+      oneWeekWASent: { type: Boolean, default: false },
+      oneDayWASent: { type: Boolean, default: false },
+      threeHoursWASent: { type: Boolean, default: false },
     },
   },
   { timestamps: true }

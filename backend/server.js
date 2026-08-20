@@ -13,6 +13,7 @@ const { startEventSyncScheduler } = require('./services/eventSync');
 const authRoutes = require('./routes/authRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const bookmarkRoutes = require('./routes/bookmarkRoutes');
+const collegeRoutes = require('./routes/collegeRoutes');
 
 
 const app = express();

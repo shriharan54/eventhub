@@ -14,6 +14,7 @@ const formatPrize = (prize) => {
 const EventCard = ({ event, isBookmarked, onToggleBookmark }) => {
   const left = daysLeft(event.deadline);
   const imported = event.source && event.source !== 'manual';
+  const hasPrize = event.prize?.amount > 0;
 
   return (
     <div className="event-card">
@@ -21,6 +22,7 @@ const EventCard = ({ event, isBookmarked, onToggleBookmark }) => {
         <div className="badge-row">
           <span className="badge">{event.category}</span>
           {imported && <span className="source-badge">{event.source}</span>}
+          {event.isOnline && <span className="source-badge" style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0' }}>Online</span>}
         </div>
         {left !== null && (
           <span className={`deadline-tag ${left <= 3 ? 'urgent' : ''}`}>
@@ -28,18 +30,33 @@ const EventCard = ({ event, isBookmarked, onToggleBookmark }) => {
           </span>
         )}
       </div>
+
+      {event.recommendationReason && (
+        <div className="recommendation-reason">
+          <span>✨ {event.recommendationReason}</span>
+        </div>
+      )}
+
       <h3>{event.title}</h3>
       <p className="event-org">{event.organizer} • {event.location}</p>
-      <p className="event-prize">Prize: {formatPrize(event.prize)}</p>
-      {event.prize?.description && event.prize.amount > 0 && (
+      
+      {hasPrize && (
+        <p className="event-prize">
+          🏆 Prize: {formatPrize(event.prize)}
+        </p>
+      )}
+      {event.prize?.description && hasPrize && (
         <p className="event-prize-description">{event.prize.description}</p>
       )}
+
       <p className="event-desc">{event.description}</p>
+
       <div className="event-tags">
         {event.tags?.map((tag) => <span key={tag} className="tag-pill">{tag}</span>)}
       </div>
+
       <div className="event-card-footer">
-        <Link to={`/events/${event._id}`} className="btn-secondary">View details</Link>
+        <Link to={`/events/${event._id}`} className="btn-secondary" style={{ flex: 1 }}>View details</Link>
         {onToggleBookmark && (
           <button
             className={isBookmarked ? 'btn-bookmarked' : 'btn-primary'}

@@ -1,6 +1,6 @@
 const express = require('express');
 const Bookmark = require('../models/Bookmark');
-const protect = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 

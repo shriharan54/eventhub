@@ -1,0 +1,26 @@
+[2026-08-20T00:27:59.988Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Test Event" (1 day remaining)
+[2026-08-20T00:28:00.069Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "12345" is not valid E.164 format for event "Test Event"
+[2026-08-20T00:31:20.856Z] [IP: ::ffff:127.0.0.1] [User: GUEST] [Action: LOGIN_FAILURE] - Invalid login attempt: email shriharans.25bsr@kongu.edu not found
+[2026-08-20T00:31:33.264Z] [IP: ::ffff:127.0.0.1] [User: GUEST] [Action: LOGIN_FAILURE] - Invalid login attempt: email shriharans.25bsr@kongu.edu not found
+[2026-08-20T00:34:12.330Z] [IP: ::ffff:127.0.0.1] [User: 6a864b84924e28c681b1162f] [Action: SIGNUP_SUCCESS] - User registered successfully with email: shriharans.25bsr@kongu.edu
+[2026-08-20T00:39:04.741Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:39:28.069Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:39:37.052Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:39:49.393Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:40:07.556Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:40:44.296Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "+91 6385837155" is not valid E.164 format for event "Alumni Pitch Challenge"
+[2026-08-20T00:44:02.004Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Universal Test Event" (1 day remaining)
+[2026-08-20T00:44:02.088Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "invalid_phone" is not valid E.164 format for event "Universal Test Event"
+[2026-08-20T00:48:37.849Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Universal Test Event" (1 day remaining)
+[2026-08-20T00:48:37.936Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "invalid_phone" is not valid E.164 format for event "Universal Test Event"
+[2026-08-20T00:53:41.013Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Universal Test Event" (1 day remaining)
+[2026-08-20T00:53:41.100Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "invalid_phone" is not valid E.164 format for event "Universal Test Event"
+[2026-08-20T00:57:04.928Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Universal Test Event" (1 day remaining)
+[2026-08-20T00:57:05.389Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "invalid_phone" is not valid E.164 format for event "Universal Test Event"
+[2026-08-20T00:58:12.331Z] [IP: ::ffff:127.0.0.1] [User: GUEST] [Action: PASSWORD_RESET_ATTEMPT] - Password reset requested for non-existing email: shriharans.25bsr@kongu.edu
+[2026-08-20T01:01:29.443Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_MOCK_DELIVERED] - Mock WhatsApp sent to +916385837155 for event "Universal Test Event" (1 day remaining)
+[2026-08-20T01:01:29.533Z] [IP: ] [User: GUEST] [Action: WHATSAPP_REMINDER_SKIPPED_INVALID_PHONE] - Phone number "invalid_phone" is not valid E.164 format for event "Universal Test Event"
+[2026-08-20T01:03:24.744Z] [IP: ::ffff:127.0.0.1] [User: GUEST] [Action: LOGIN_FAILURE] - Invalid login attempt: email shriharans.25bsr@kongu.edu not found
+[2026-08-20T01:03:36.999Z] [IP: ::ffff:127.0.0.1] [User: GUEST] [Action: LOGIN_FAILURE] - Invalid login attempt: email shriharans.25bsr@kongu.edu not found
+[2026-08-20T01:06:30.344Z] [IP: ::ffff:127.0.0.1] [User: 6a8653161122631f9e8196f0] [Action: SIGNUP_SUCCESS] - User registered successfully with email: shriharans.25bsr@kongu.edu (College: kongu engineering college)
+[2026-08-20T01:28:23.965Z] [IP: ::1] [User: 6a864d13fdec2d8599a3051b] [Action: LOGIN_SUCCESS] - User logged in successfully: student@kongu.edu

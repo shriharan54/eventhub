@@ -1,5 +1,68 @@
 const crypto = require('crypto');
 const Event = require('../models/Event');
+const College = require('../models/College');
+const SyncLog = require('../models/SyncLog');
+
+const matchCollegesInText = async (text = '') => {
+  if (!text) return { collegeIds: [], collegeNames: [], uncertainColleges: [], reviewStatus: 'approved', audienceType: 'public' };
+
+  try {
+    const colleges = await College.find({ isVerified: true });
+    const lowerText = text.toLowerCase();
+
+    const matchedCollegeIds = [];
+    const matchedCollegeNames = [];
+    const uncertainColleges = [];
+
+    for (const col of colleges) {
+      let matched = false;
+
+      // Check normalized name
+      if (col.normalizedName && lowerText.includes(col.normalizedName)) {
+        matched = true;
+      } 
+      // Check aliases with word boundaries
+      else if (Array.isArray(col.aliases)) {
+        for (const alias of col.aliases) {
+          if (!alias || alias.length < 3) continue;
+          const regex = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+          if (regex.test(text)) {
+            matched = true;
+            break;
+          }
+        }
+      }
+
+      if (matched) {
+        matchedCollegeIds.push(col._id);
+        matchedCollegeNames.push(col.name);
+      }
+    }
+
+    // Identify potential college names in text for admin review queue if not confidently matched
+    const potentialMatches = text.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:College|Institute|University|Tech|Polytechnic))\b/g) || [];
+    for (const pm of potentialMatches) {
+      const isAlreadyMatched = matchedCollegeNames.some((cn) => cn.toLowerCase().includes(pm.toLowerCase()));
+      if (!isAlreadyMatched && pm.length > 5) {
+        uncertainColleges.push(pm);
+      }
+    }
+
+    const reviewStatus = uncertainColleges.length > 0 && matchedCollegeIds.length === 0 ? 'pending_review' : 'approved';
+    const audienceType = matchedCollegeIds.length > 0 ? 'college_specific' : 'public';
+
+    return {
+      collegeIds: matchedCollegeIds,
+      collegeNames: matchedCollegeNames,
+      uncertainColleges: [...new Set(uncertainColleges)].slice(0, 5),
+      reviewStatus,
+      audienceType,
+    };
+  } catch (err) {
+    console.error('College text matching error:', err.message);
+    return { collegeIds: [], collegeNames: [], uncertainColleges: [], reviewStatus: 'approved', audienceType: 'public' };
+  }
+};
 
 const SOURCES = {
   devfolio: {
@@ -223,7 +286,7 @@ const collectLinks = (html, sourceConfig, baseUrl) => {
   return [...new Map(links.map((item) => [item.link, item])).values()];
 };
 
-const parseRecord = ({ title, link, html, sourceConfig }) => {
+const parseRecord = async ({ title, link, html, sourceConfig }) => {
   const dates = extractOriginalDates(html);
 
   const startDate = dates.startDate;
@@ -270,14 +333,8 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
     source: sourceConfig.source,
   });
 
-  // Temporarily log date and category debug information
-  console.log(`\n[event-sync] DATE & CATEGORY DEBUG`);
-  console.log(sourceConfig.source);
-  console.log(stripTags(title).slice(0, 80));
-  console.log(`category: ${category}`);
-  console.log(`start: ${startDate ? startDate.toISOString().split('T')[0] : 'null'}`);
-  console.log(`end: ${endDate ? endDate.toISOString().split('T')[0] : 'null'}`);
-  console.log(`deadline: ${deadline ? deadline.toISOString().split('T')[0] : 'null'}`);
+  const fullEventText = `${title} ${description} ${organizer} ${location}`;
+  const collegeMatch = await matchCollegesInText(fullEventText);
 
   const record = {
     title: stripTags(json.name || title).slice(0, 240),
@@ -324,6 +381,16 @@ const parseRecord = ({ title, link, html, sourceConfig }) => {
     status: statusFor(deadline || endDate || startDate),
 
     lastSyncedAt: new Date(),
+
+    audienceType: collegeMatch.audienceType,
+
+    collegeIds: collegeMatch.collegeIds,
+
+    collegeNames: collegeMatch.collegeNames,
+
+    uncertainColleges: collegeMatch.uncertainColleges,
+
+    reviewStatus: collegeMatch.reviewStatus,
   };
 
   record.contentHash = hashEvent(record);
@@ -362,7 +429,7 @@ const syncSource = async (source) => {
   for (const item of listingLinks) {
     try {
       const detailHtml = item.link === sourceConfig.listingUrl ? listingHtml : await fetchHtml(item.link);
-      const record = parseRecord({ ...item, html: detailHtml, sourceConfig });
+      const record = await parseRecord({ ...item, html: detailHtml, sourceConfig });
       if (record) records.push(record);
     } catch (error) {
       console.warn(`[event-sync] ${source} skipped ${item.link}: ${error.message}`);
@@ -385,32 +452,67 @@ const upsertRecord = async (record) => {
   return 'created';
 };
 
+let isSyncing = false;
+let lastSync = null;
+
 const syncEvents = async ({ sources = Object.keys(SOURCES) } = {}) => {
-  const stats = { startedAt: new Date(), sources: {}, created: 0, updated: 0, skipped: 0, errors: [] };
-  for (const source of sources) {
-    try {
-      const records = await syncSource(source);
-      stats.sources[source] = { fetched: records.length };
-      for (const record of records) {
-        try {
-          const result = await upsertRecord(record);
-          stats[result] += 1;
-        } catch (error) {
-          stats.skipped += 1;
-          stats.errors.push(`${source}: ${error.message}`);
-        }
-      }
-    } catch (error) {
-      stats.sources[source] = { fetched: 0, error: error.message };
-      stats.errors.push(`${source}: ${error.message}`);
-    }
+  if (isSyncing) {
+    console.log('[event-sync] Synchronization already in progress, skipping duplicate run');
+    return { ok: false, message: 'Sync already in progress' };
   }
-  stats.finishedAt = new Date();
-  stats.ok = stats.errors.length === 0;
-  return stats;
+
+  isSyncing = true;
+  const stats = { startedAt: new Date(), sources: {}, created: 0, updated: 0, skipped: 0, errors: [] };
+
+  try {
+    for (const source of sources) {
+      try {
+        const records = await syncSource(source);
+        stats.sources[source] = { fetched: records.length };
+        for (const record of records) {
+          try {
+            const result = await upsertRecord(record);
+            stats[result] += 1;
+          } catch (error) {
+            stats.skipped += 1;
+            stats.errors.push(`${source}: ${error.message}`);
+          }
+        }
+      } catch (error) {
+        stats.sources[source] = { fetched: 0, error: error.message };
+        stats.errors.push(`${source}: ${error.message}`);
+      }
+    }
+    stats.finishedAt = new Date();
+    stats.ok = stats.errors.length === 0;
+
+    try {
+      const logDoc = await SyncLog.create(stats);
+      lastSync = logDoc.toObject();
+    } catch (logErr) {
+      console.error('[event-sync] Failed to persist SyncLog to MongoDB:', logErr.message);
+      lastSync = stats;
+    }
+  } finally {
+    isSyncing = false;
+  }
+
+  return lastSync;
 };
 
-let lastSync = null;
+const getLastSync = async () => {
+  if (lastSync) return lastSync;
+  try {
+    const latest = await SyncLog.findOne().sort({ createdAt: -1 });
+    if (latest) {
+      lastSync = latest.toObject();
+      return lastSync;
+    }
+  } catch (err) {
+    // Return null if database query fails
+  }
+  return null;
+};
 
 const startEventSyncScheduler = () => {
   if (process.env.AUTO_SYNC_ENABLED === 'false') {
@@ -418,16 +520,17 @@ const startEventSyncScheduler = () => {
     return;
   }
   const cron = require('node-cron');
-  const schedule = process.env.EVENT_SYNC_CRON || '0 2 * * *';
+  const schedule = process.env.EVENT_SYNC_CRON || '0 * * * *';
   cron.schedule(schedule, async () => {
-    console.log(`[event-sync] Starting scheduled sync (${schedule})`);
+    console.log(`[event-sync] Starting scheduled hourly sync (${schedule})`);
     lastSync = await syncEvents();
     console.log(`[event-sync] Finished: ${JSON.stringify(lastSync)}`);
   });
   if (process.env.SYNC_ON_STARTUP === 'true') {
+    console.log('[event-sync] Starting startup sync...');
     syncEvents().then((stats) => { lastSync = stats; }).catch((error) => console.error('[event-sync] Startup sync failed:', error.message));
   }
-  console.log(`[event-sync] Daily sync scheduled with cron: ${schedule}`);
+  console.log(`[event-sync] Automatic sync scheduled with cron: ${schedule}`);
 };
 
-module.exports = { startEventSyncScheduler, syncEvents, getLastSync: () => lastSync };
+module.exports = { startEventSyncScheduler, syncEvents, getLastSync };

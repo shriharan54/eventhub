@@ -19,7 +19,12 @@ const Navbar = () => {
         {user ? (
           <>
             <Link to="/bookmarks">My Bookmarks</Link>
-            <Link to="/interests">Interests</Link>
+            <Link to="/profile">Profile</Link>
+            {(user.role === 'admin' || user.role === 'organizer') && (
+              <Link to="/admin" style={{ color: '#4f46e5', fontWeight: '700' }}>
+                Admin Panel
+              </Link>
+            )}
             <span className="nav-user">Hi, {user.name || user.email}</span>
             <button onClick={handleLogout}>Logout</button>
           </>

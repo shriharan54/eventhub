@@ -5,7 +5,10 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import EventDetails from './pages/EventDetails';
 import MyBookmarks from './pages/MyBookmarks';
-import Interests from './pages/Interests';
+import Profile from './pages/Profile';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
@@ -16,6 +19,8 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/events/:id" element={<EventDetails />} />
         <Route
           path="/bookmarks"
@@ -26,10 +31,18 @@ function App() {
           }
         />
         <Route
-          path="/interests"
+          path="/profile"
           element={
             <ProtectedRoute>
-              <Interests />
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute>
+              <AdminDashboard />
             </ProtectedRoute>
           }
         />

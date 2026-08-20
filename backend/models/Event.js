@@ -23,6 +23,31 @@ const eventSchema = new mongoose.Schema(
     location: { type: String, default: 'Online', trim: true },
     link: { type: String, trim: true },
     imageUrl: { type: String, trim: true },
+    
+    // Audience & College Association metadata
+    audienceType: {
+      type: String,
+      enum: ['public', 'college_specific', 'city_specific', 'state_specific'],
+      default: 'public',
+      index: true,
+    },
+    collegeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'College', index: true }],
+    collegeNames: [{ type: String, trim: true }],
+    institutionName: { type: String, default: '', trim: true },
+    institutionId: { type: String, default: '', trim: true },
+    city: { type: String, default: '', trim: true },
+    state: { type: String, default: '', trim: true },
+    isOnline: { type: Boolean, default: false },
+
+    // Admin Review Flags for Importer Matching
+    reviewStatus: {
+      type: String,
+      enum: ['approved', 'pending_review'],
+      default: 'approved',
+      index: true,
+    },
+    uncertainColleges: [{ type: String, trim: true }],
+
     prize: { type: prizeSchema, default: () => ({}) },
     source: {
       type: String,
@@ -50,9 +75,7 @@ eventSchema.index(
 );
 
 eventSchema.index({ sourceUrl: 1 }, { sparse: true });
-
 eventSchema.index({ deadline: 1 });
-
 eventSchema.index({ 'prize.amount': -1 });
 
 module.exports = mongoose.model('Event', eventSchema);

@@ -37,7 +37,7 @@ const isValidE164 = (phone) => {
 /**
  * Sends approved WhatsApp template message via official Meta Cloud API
  */
-const sendWhatsAppReminder = async (phone, eventTitle, thresholdLabel) => {
+const sendWhatsAppReminder = async (phone, eventTitle, deadline, eventUrl) => {
   const cleanPhone = phone.trim();
 
   // Validate E.164 international phone number format
@@ -50,16 +50,24 @@ const sendWhatsAppReminder = async (phone, eventTitle, thresholdLabel) => {
     return false;
   }
 
+  // Check if WhatsApp reminders are globally enabled
+  if (process.env.WHATSAPP_ENABLED !== 'true') {
+    return false;
+  }
+
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'event_reminder';
+  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'eventhub_deadline_reminder';
+  const languageCode = process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'en_US';
+
+  const formattedDeadline = new Date(deadline).toLocaleString();
 
   // If Meta API credentials are not set in .env, perform a high-fidelity console mock
   if (!phoneId || !accessToken) {
-    console.log(`[WhatsApp Mock Dispatch] Template "${templateName}" to ${cleanPhone} for event "${eventTitle}" (${thresholdLabel})`);
+    console.log(`[WhatsApp Mock Dispatch] Template "${templateName}" to ${cleanPhone}: "${eventTitle} closes tomorrow at ${formattedDeadline}. Apply here: ${eventUrl}"`);
     await writeAuditLog({
       action: 'WHATSAPP_REMINDER_MOCK_DELIVERED',
-      details: `Mock WhatsApp sent to ${cleanPhone} for event "${eventTitle}" (${thresholdLabel})`,
+      details: `Mock WhatsApp sent to ${cleanPhone} for event "${eventTitle}"`,
     });
     return true;
   }
@@ -73,13 +81,14 @@ const sendWhatsAppReminder = async (phone, eventTitle, thresholdLabel) => {
       type: 'template',
       template: {
         name: templateName,
-        language: { code: 'en_US' },
+        language: { code: languageCode },
         components: [
           {
             type: 'body',
             parameters: [
               { type: 'text', text: eventTitle },
-              { type: 'text', text: thresholdLabel },
+              { type: 'text', text: formattedDeadline },
+              { type: 'text', text: eventUrl },
             ],
           },
         ],
@@ -105,7 +114,7 @@ const sendWhatsAppReminder = async (phone, eventTitle, thresholdLabel) => {
     
     await writeAuditLog({
       action: 'WHATSAPP_REMINDER_DELIVERED',
-      details: `WhatsApp reminder delivered to ${cleanPhone} for "${eventTitle}" (${thresholdLabel})`,
+      details: `WhatsApp reminder delivered to ${cleanPhone} for "${eventTitle}"`,
     });
 
     return true;
@@ -139,47 +148,15 @@ const checkAndSendReminders = async () => {
       const hasWAConsent = !!bm.user.whatsappConsent;
       const waNumber = bm.user.whatsappNumber;
 
-      // THRESHOLD 1: 1 Week (168 hours > left > 24 hours)
-      if (hoursLeft <= 168 && hoursLeft > 24) {
-        if (!bm.reminders.oneWeekSent && bm.user.email) {
-          await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-          bm.reminders.oneWeekSent = true;
-          await bm.save();
-        }
-        if (!bm.reminders.oneWeekWASent && hasWAConsent) {
-          const sent = await sendWhatsAppReminder(waNumber, bm.event.title, '1 week remaining');
+      // SINGLE 24-HOUR REMINDER (Between 23 and 25 hours away)
+      if (hoursLeft <= 25 && hoursLeft >= 23 && !bm.reminderSent) {
+        if (hasWAConsent && waNumber) {
+          const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+          const eventUrl = `${clientUrl}/events/${bm.event._id}`;
+          
+          const sent = await sendWhatsAppReminder(waNumber, bm.event.title, bm.event.deadline, eventUrl);
           if (sent) {
-            bm.reminders.oneWeekWASent = true;
-            await bm.save();
-          }
-        }
-      } 
-      // THRESHOLD 2: 1 Day (24 hours > left > 3 hours)
-      else if (hoursLeft <= 24 && hoursLeft > 3) {
-        if (!bm.reminders.oneDaySent && bm.user.email) {
-          await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-          bm.reminders.oneDaySent = true;
-          await bm.save();
-        }
-        if (!bm.reminders.oneDayWASent && hasWAConsent) {
-          const sent = await sendWhatsAppReminder(waNumber, bm.event.title, '1 day remaining');
-          if (sent) {
-            bm.reminders.oneDayWASent = true;
-            await bm.save();
-          }
-        }
-      } 
-      // THRESHOLD 3: 3 Hours (3 hours > left > 0 hours)
-      else if (hoursLeft <= 3 && hoursLeft > 0) {
-        if (!bm.reminders.threeHoursSent && bm.user.email) {
-          await sendReminderEmail(bm.user.email, bm.event.title, bm.event.deadline);
-          bm.reminders.threeHoursSent = true;
-          await bm.save();
-        }
-        if (!bm.reminders.threeHoursWASent && hasWAConsent) {
-          const sent = await sendWhatsAppReminder(waNumber, bm.event.title, '3 hours remaining');
-          if (sent) {
-            bm.reminders.threeHoursWASent = true;
+            bm.reminderSent = true;
             await bm.save();
           }
         }
@@ -194,9 +171,10 @@ const startReminderScheduler = () => {
   console.log('Running initial deadline reminder check on startup...');
   checkAndSendReminders();
 
-  // Run hourly cron job
-  cron.schedule('0 * * * *', () => {
-    console.log('Running hourly deadline reminder check...');
+  // Run cron job based on env or default hourly
+  const cronSchedule = process.env.REMINDER_CRON || '0 * * * *';
+  cron.schedule(cronSchedule, () => {
+    console.log('Running scheduled deadline reminder check...');
     checkAndSendReminders();
   });
 };

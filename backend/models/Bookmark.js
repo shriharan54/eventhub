@@ -4,14 +4,7 @@ const bookmarkSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
-    reminders: {
-      oneWeekSent: { type: Boolean, default: false },
-      oneDaySent: { type: Boolean, default: false },
-      threeHoursSent: { type: Boolean, default: false },
-      oneWeekWASent: { type: Boolean, default: false },
-      oneDayWASent: { type: Boolean, default: false },
-      threeHoursWASent: { type: Boolean, default: false },
-    },
+    reminderSent: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

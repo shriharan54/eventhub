@@ -117,10 +117,11 @@ const runTests = async () => {
 
     // SCENARIO 5: WhatsApp E.164 Validation & Delivery
     console.log('\n--- Scenario 5: WhatsApp E.164 Validation & Delivery ---');
-    const validSent = await sendWhatsAppReminder('+916385837155', 'Universal Test Event', '1 day remaining');
+    process.env.WHATSAPP_ENABLED = 'true';
+    const validSent = await sendWhatsAppReminder('+916385837155', 'Universal Test Event', new Date(), 'http://localhost:5173');
     assert(validSent === true, 'Opted-in valid E.164 phone delivers reminder successfully');
 
-    const invalidSent = await sendWhatsAppReminder('invalid_phone', 'Universal Test Event', '1 day remaining');
+    const invalidSent = await sendWhatsAppReminder('invalid_phone', 'Universal Test Event', new Date(), 'http://localhost:5173');
     assert(invalidSent === false, 'Invalid non-E.164 phone number is rejected and logged');
 
     // SCENARIO 6: Security Audit Logs

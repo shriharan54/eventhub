@@ -1,9 +1,11 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const College = require('../models/College');
 const Event = require('../models/Event');
 const User = require('../models/User');
 const { protect, requireAdminOrOrganizer } = require('../middleware/auth');
 const { writeAuditLog } = require('../services/auditLogger');
+const inMemoryStore = require('../config/inMemoryStore');
 
 const router = express.Router();
 
@@ -13,6 +15,13 @@ router.get('/search', async (req, res) => {
   try {
     const { q = '' } = req.query;
     const query = q.trim();
+
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    if (!isDbConnected) {
+      const results = inMemoryStore.searchColleges(query);
+      return res.json(results);
+    }
+
     if (!query) {
       // Return top 15 verified colleges by default
       const defaultColleges = await College.find({ isVerified: true }).limit(15).sort({ name: 1 });
@@ -50,6 +59,48 @@ router.post('/suggest', protect, async (req, res) => {
 
     const cleanName = name.trim();
     const normalized = cleanName.toLowerCase();
+
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+
+    if (!isDbConnected) {
+      const existing = inMemoryStore.findCollege(
+        (c) =>
+          c.normalizedName === normalized ||
+          c.name.toLowerCase() === normalized ||
+          (c.aliases && c.aliases.some((a) => a.toLowerCase() === normalized))
+      );
+
+      if (existing) {
+        return res.status(400).json({
+          message: `This college is already in our database as "${existing.name}". You can select it directly from the search dropdown.`,
+          college: existing,
+        });
+      }
+
+      const aliases = [];
+      if (shortName && shortName.trim()) {
+        aliases.push(shortName.trim());
+      }
+
+      const college = inMemoryStore.createCollege({
+        name: cleanName,
+        normalizedName: normalized,
+        shortName: shortName ? shortName.trim() : '',
+        city: city ? city.trim() : '',
+        state: state ? state.trim() : '',
+        country: country ? country.trim() : 'India',
+        institutionType: institutionType || 'Engineering',
+        website: website ? website.trim() : '',
+        aliases,
+        isVerified: false,
+        suggestedBy: req.userId,
+      });
+
+      return res.status(201).json({
+        message: 'Thank you! Your college suggestion has been submitted for admin approval.',
+        college,
+      });
+    }
 
     // Check for existing records by normalized name or aliases to prevent duplicates
     const existing = await College.findOne({
@@ -101,6 +152,7 @@ router.post('/suggest', protect, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
 
 // GET /api/colleges/admin/pending (Protected for Admin/Organizer)
 router.get('/admin/pending', protect, requireAdminOrOrganizer, async (req, res) => {

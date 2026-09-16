@@ -2,17 +2,22 @@ const mongoose = require('mongoose');
 
 const connectDB = async () => {
   try {
+    mongoose.set('bufferCommands', false);
     if (!process.env.MONGO_URI) {
-      console.error('MONGO_URI is missing from your .env file.');
-      process.exit(1);
+      console.warn('⚠️ MONGO_URI is missing from environment. Using fallback mode.');
+      return false;
     }
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, {
+      serverSelectionTimeoutMS: 1000,
+    });
     console.log('✅ MongoDB connected');
+    return true;
   } catch (err) {
-    console.error('❌ MongoDB connection error:', err.message);
-    console.error('Check that MONGO_URI in backend/.env is correct and that your database is reachable.');
-    process.exit(1);
+    console.warn('⚠️ MongoDB connection error:', err.message);
+    console.warn('Check that MONGO_URI in .env is correct. Continuing with fallback mode.');
+    return false;
   }
 };
 
 module.exports = connectDB;
+

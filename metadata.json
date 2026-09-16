@@ -1,0 +1,8 @@
+{
+  "name": "EventHub",
+  "description": "Student event discovery, recommendation, and hackathon aggregation platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

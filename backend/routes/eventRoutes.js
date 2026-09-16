@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const Event = require('../models/Event');
 const User = require('../models/User');
 const College = require('../models/College');
@@ -6,12 +7,19 @@ const { protect, requireAdminOrOrganizer } = require('../middleware/auth');
 const { syncEvents, getLastSync } = require('../services/eventSync');
 const { checkAndSendReminders } = require('../services/reminderScheduler');
 const { writeAuditLog } = require('../services/auditLogger');
+const inMemoryStore = require('../config/inMemoryStore');
 
 const router = express.Router();
 
 // GET /api/events (Public listing with filtering and audience scoping)
 router.get('/', async (req, res) => {
   try {
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    if (!isDbConnected) {
+      const events = inMemoryStore.filterEvents(req.query);
+      return res.json(events);
+    }
+
     const { category, search, source, status, minPrize, scope, userCollege, userCity, userState, sort = 'deadline' } = req.query;
     const filter = {};
 
@@ -76,29 +84,44 @@ router.get('/', async (req, res) => {
 
 // GET /api/events/sync/status
 router.get('/sync/status', async (req, res) => {
+  let lastSync = null;
+  try {
+    lastSync = await getLastSync();
+  } catch (e) {
+    lastSync = null;
+  }
   res.json({
     enabled: process.env.AUTO_SYNC_ENABLED !== 'false',
     schedule: process.env.EVENT_SYNC_CRON || '0 * * * *',
-    lastSync: await getLastSync(),
+    lastSync,
   });
 });
 
 // GET /api/events/recommended (Protected - Universal multi-signal recommendation engine)
 router.get('/recommended', protect, async (req, res) => {
   try {
-    const user = await User.findById(req.userId).populate('collegeId');
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    let user;
+    let allEvents;
 
-    // Active or upcoming events
-    const allEvents = await Event.find({
-      $or: [
-        { deadline: { $gte: new Date() } },
-        { deadline: null },
-        { deadline: { $exists: false } },
-      ],
-    });
+    if (isDbConnected) {
+      user = await User.findById(req.userId).populate('collegeId');
+      if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const userCollegeIdStr = user.collegeId ? user.collegeId._id.toString() : '';
+      allEvents = await Event.find({
+        $or: [
+          { deadline: { $gte: new Date() } },
+          { deadline: null },
+          { deadline: { $exists: false } },
+        ],
+      });
+    } else {
+      user = inMemoryStore.findUserById(req.userId);
+      if (!user) return res.status(404).json({ message: 'User not found' });
+      allEvents = inMemoryStore.events.map((e) => ({ toObject: () => e, ...e }));
+    }
+
+    const userCollegeIdStr = user.collegeId ? (user.collegeId._id ? user.collegeId._id.toString() : user.collegeId.toString()) : '';
     const userCollegeName = (user.college || user.collegeId?.name || '').toLowerCase().trim();
     const userCollegeAliases = user.collegeId?.aliases ? user.collegeId.aliases.map(a => a.toLowerCase().trim()) : [];
     const userCity = (user.city || user.collegeId?.city || '').toLowerCase().trim();
@@ -106,7 +129,7 @@ router.get('/recommended', protect, async (req, res) => {
     const userInterests = (user.interests || []).map((i) => i.toLowerCase().trim());
 
     const scoredEvents = allEvents.map((eventDoc) => {
-      const event = eventDoc.toObject();
+      const event = eventDoc.toObject ? eventDoc.toObject() : eventDoc;
       let score = 0;
       let reason = '';
 
@@ -116,7 +139,7 @@ router.get('/recommended', protect, async (req, res) => {
       const eventCity = (event.city || event.location || '').toLowerCase().trim();
       const eventState = (event.state || '').toLowerCase().trim();
       const isOnline = event.isOnline || /online|virtual/i.test(event.location || '');
-      const eventCollegeIdStrs = (event.collegeIds || []).map(id => id.toString());
+      const eventCollegeIdStrs = (event.collegeIds || []).map(id => id ? id.toString() : '');
 
       // 1. Exact ID match or explicit listed college (Very High priority)
       if (userCollegeIdStr && eventCollegeIdStrs.includes(userCollegeIdStr)) {
@@ -197,6 +220,12 @@ router.get('/recommended', protect, async (req, res) => {
 // GET /api/events/:id
 router.get('/:id', async (req, res) => {
   try {
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    if (!isDbConnected) {
+      const event = inMemoryStore.findEventById(req.params.id);
+      if (!event) return res.status(404).json({ message: 'Event not found' });
+      return res.json(event);
+    }
     const event = await Event.findById(req.params.id).populate('collegeIds');
     if (!event) return res.status(404).json({ message: 'Event not found' });
     res.json(event);
@@ -241,7 +270,13 @@ router.post('/sync', protect, requireAdminOrOrganizer, async (req, res) => {
 // POST /api/events (Create manual event)
 router.post('/', protect, requireAdminOrOrganizer, async (req, res) => {
   try {
-    const event = await Event.create({ ...req.body, source: 'manual' });
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    let event;
+    if (!isDbConnected) {
+      event = inMemoryStore.createEvent({ ...req.body, source: 'manual' });
+    } else {
+      event = await Event.create({ ...req.body, source: 'manual' });
+    }
     await writeAuditLog({
       userId: req.userId,
       action: 'EVENT_CREATE',
@@ -255,3 +290,4 @@ router.post('/', protect, requireAdminOrOrganizer, async (req, res) => {
 });
 
 module.exports = router;
+

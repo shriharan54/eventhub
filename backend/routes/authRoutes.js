@@ -3,16 +3,21 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const College = require('../models/College');
 const { protect } = require('../middleware/auth');
 const { rateLimiter, isStrongPassword } = require('../middleware/security');
 const { writeAuditLog } = require('../services/auditLogger');
+const inMemoryStore = require('../config/inMemoryStore');
 
 const router = express.Router();
 
+const JWT_SECRET = process.env.JWT_SECRET || 'eventhub_default_jwt_secret_dev_2026';
+
 const generateToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
+  jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
+
 
 // Helper to construct mail transporter (Gmail or custom SMTP)
 const createMailTransporter = () => {
@@ -65,7 +70,11 @@ router.post('/signup', async (req, res) => {
       });
     }
 
-    const existing = await User.findOne({ email });
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    const existing = isDbConnected
+      ? await User.findOne({ email })
+      : inMemoryStore.findUserByEmail(email);
+
     if (existing) {
       await writeAuditLog({
         action: 'SIGNUP_FAILURE',
@@ -82,7 +91,9 @@ router.post('/signup', async (req, res) => {
     let validCollegeId = null;
 
     if (collegeId) {
-      const collegeObj = await College.findById(collegeId);
+      const collegeObj = isDbConnected
+        ? await College.findById(collegeId)
+        : inMemoryStore.findCollegeById(collegeId);
       if (collegeObj) {
         validCollegeId = collegeObj._id;
         finalCollegeName = collegeObj.name;
@@ -93,7 +104,7 @@ router.post('/signup', async (req, res) => {
     }
 
     const hashed = await bcrypt.hash(password, 10);
-    const user = await User.create({
+    const userPayload = {
       name,
       email,
       password: hashed,
@@ -107,7 +118,12 @@ router.post('/signup', async (req, res) => {
       whatsappConsent: !!whatsappConsent,
       whatsappConsentDate: whatsappConsent ? new Date() : null,
       role: 'user',
-    });
+    };
+
+    const user = isDbConnected
+      ? await User.create(userPayload)
+      : inMemoryStore.createUser(userPayload);
+
 
     await writeAuditLog({
       userId: user._id,
@@ -151,8 +167,13 @@ router.post(
         return res.status(400).json({ message: 'Email and password are required' });
       }
 
-      const user = await User.findOne({ email });
+      const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+      const user = isDbConnected
+        ? await User.findOne({ email })
+        : inMemoryStore.findUserByEmail(email);
+
       if (!user) {
+
         await writeAuditLog({
           action: 'LOGIN_FAILURE',
           details: `Invalid login attempt: email ${email} not found`,
@@ -336,8 +357,13 @@ router.post(
 
 // GET /me route (protected)
 router.get('/me', protect, async (req, res) => {
-  const user = await User.findById(req.userId).populate('collegeId').select('-password');
-  res.json(user);
+  const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+  const user = isDbConnected
+    ? await User.findById(req.userId).populate('collegeId').select('-password')
+    : inMemoryStore.findUserById(req.userId);
+  if (!user) return res.status(404).json({ message: 'User not found' });
+  const { password: _, ...userWithoutPass } = user.toObject ? user.toObject() : user;
+  res.json(userWithoutPass);
 });
 
 // UPDATE Profile endpoint
@@ -355,47 +381,70 @@ router.put('/profile', protect, async (req, res) => {
       whatsappConsent 
     } = req.body;
 
-    const user = await User.findById(req.userId);
+    const isDbConnected = mongoose.connection && mongoose.connection.readyState === 1;
+    const user = isDbConnected
+      ? await User.findById(req.userId)
+      : inMemoryStore.findUserById(req.userId);
+
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (whatsappConsent && !user.whatsappConsent) {
-      user.whatsappConsentDate = new Date();
-    }
+    let finalCollegeId = user.collegeId;
+    let finalCollegeName = user.college;
+    let finalCity = user.city;
+    let finalState = user.state;
 
     if (collegeId) {
-      const collegeObj = await College.findById(collegeId);
+      const collegeObj = isDbConnected
+        ? await College.findById(collegeId)
+        : inMemoryStore.findCollegeById(collegeId);
       if (collegeObj) {
-        user.collegeId = collegeObj._id;
-        user.college = collegeObj.name;
-        if (!city) user.city = collegeObj.city;
-        if (!state) user.state = collegeObj.state;
+        finalCollegeId = collegeObj._id;
+        finalCollegeName = collegeObj.name;
+        if (!city) finalCity = collegeObj.city;
+        if (!state) finalState = collegeObj.state;
       }
     } else if (college) {
-      user.college = college;
+      finalCollegeName = college;
     }
 
-    user.name = name || user.name;
-    user.city = city !== undefined ? city : user.city;
-    user.state = state !== undefined ? state : user.state;
-    user.country = country !== undefined ? country : user.country;
-    user.interests = interests !== undefined ? interests : user.interests;
-    user.whatsappNumber = whatsappNumber !== undefined ? whatsappNumber : user.whatsappNumber;
-    user.whatsappConsent = whatsappConsent !== undefined ? !!whatsappConsent : user.whatsappConsent;
+    const updates = {
+      name: name || user.name,
+      collegeId: finalCollegeId,
+      college: finalCollegeName,
+      city: city !== undefined ? city : finalCity,
+      state: state !== undefined ? state : finalState,
+      country: country !== undefined ? country : user.country,
+      interests: interests !== undefined ? interests : user.interests,
+      whatsappNumber: whatsappNumber !== undefined ? whatsappNumber : user.whatsappNumber,
+      whatsappConsent: whatsappConsent !== undefined ? !!whatsappConsent : user.whatsappConsent,
+    };
 
-    await user.save();
+    if (whatsappConsent && !user.whatsappConsent) {
+      updates.whatsappConsentDate = new Date();
+    }
+
+    let updatedUser;
+    if (isDbConnected) {
+      Object.assign(user, updates);
+      await user.save();
+      updatedUser = await User.findById(req.userId).populate('collegeId').select('-password');
+    } else {
+      updatedUser = inMemoryStore.updateUser(req.userId, updates);
+    }
 
     await writeAuditLog({
-      userId: user._id,
+      userId: req.userId,
       action: 'PROFILE_UPDATE',
       details: `Profile updated successfully`,
       req,
     });
 
-    const updatedUser = await User.findById(req.userId).populate('collegeId').select('-password');
-    res.json(updatedUser);
+    const { password: _, ...cleanUser } = updatedUser.toObject ? updatedUser.toObject() : updatedUser;
+    res.json(cleanUser);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
 
 module.exports = router;
